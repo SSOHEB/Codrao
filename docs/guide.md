@@ -98,14 +98,14 @@ func (s *ServerConfig) Port() int    { return s.PortField }
 
 ## 3. Runtime Configuration Loading
 
-The `internal/runtime` package processes the configuration lifecycle in three sequential steps:
+The `pkg/config` package processes the configuration lifecycle in three sequential steps:
 
 1. **Defaults Injection:** Missing fields in the YAML are populated using AST-defined defaults.
 2. **Environment Variable Overrides:** Environment overrides are mapped. Dotted paths are joined with `_`, capitalized, and prefixed with `CODRAO_` (e.g., `server.port` becomes `CODRAO_SERVER_PORT`).
 3. **Semantic Validation:** The configuration is validated against the AST semantic rules (required checks, ranges, enums, regex patterns).
 
 ```go
-cfg, rawMap, err := runtime.LoadAndPrepareFile[Config](ast, "config.yaml")
+cfg, err := config.Load[Config]("config.yaml")
 if err != nil {
     log.Fatal("Invalid config configuration:", err)
 }
@@ -115,31 +115,22 @@ if err != nil {
 
 ## 4. Live Configuration Watching (Hot Reload)
 
-To watch for configuration changes dynamically, initialize a `Watcher`.
+To watch for configuration changes dynamically, use `config.Watch`.
 
 The watcher monitors the file's parent directory rather than the file itself. This prevents issues with editors that save changes by writing to a temporary file and atomically renaming/moving it, which changes the file's OS inode.
 
 ```go
-w, err := runtime.NewWatcher[Config](ast, "config.yaml")
+stop, err := config.Watch[Config]("config.yaml", func(newCfg *Config, err error) {
+    if err != nil {
+        log.Printf("Reload failed: %v", err)
+        return
+    }
+    fmt.Printf("Config reloaded! New Port: %d\n", newCfg.Server().Port())
+})
 if err != nil {
     log.Fatalf("failed to initialize watcher: %v", err)
 }
-
-// Register success callback
-w.OnReload(func(newCfg *Config) {
-    fmt.Printf("Config reloaded! New Port: %d\n", newCfg.Server().Port())
-})
-
-// Register error callback
-w.OnError(func(err error) {
-    log.Printf("Reload failed: %v", err)
-})
-
-// Run watcher
-ctx, cancel := context.WithCancel(context.Background())
-defer cancel()
-
-go w.Start(ctx)
+defer stop()
 ```
 
 Updates are debounced (100ms window) to prevent rapid successive saves from triggering redundant compiles, and reloaded configurations are atomically swapped to prevent partial states.

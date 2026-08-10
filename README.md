@@ -69,16 +69,11 @@ import (
 	"fmt"
 	"log"
 
-	"github.com/SSOHEB/codrao/internal/runtime"
-	"github.com/SSOHEB/codrao/internal/schema"
-	"github.com/SSOHEB/codrao/internal/parser"
+	"github.com/SSOHEB/codrao/pkg/config"
 )
 
 func main() {
-	rawMeta, _ := parser.ParseFile("metadata.yaml")
-	ast, _ := schema.Build(rawMeta)
-
-	cfg, _, err := runtime.LoadAndPrepareFile[Config](ast, "config.yaml")
+	cfg, err := config.Load[Config]("config.yaml")
 	if err != nil {
 		log.Fatalf("Invalid configuration: %v", err)
 	}
